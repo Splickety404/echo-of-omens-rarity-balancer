@@ -264,7 +264,7 @@ table.rgtab td{white-space:nowrap}
 
   <div class="exp" id="blocklySec">
     <h2>3. Blockly script (JSON)</h2>
-    <div class="sub" style="margin-bottom:8px">Loops over all cards and applies the rarity / loyalty / aspect / cost / bonus icon changes by card name. New cards are not included (no block for creating cards), so add those by hand from the instructions above.</div>
+    <div class="sub" style="margin-bottom:8px">Loops over all cards and applies the rarity / loyalty / aspect / cost / bonus icon changes by card name, then creates each new card (card type + name) and sets its rarity, loyalty, aspect, cost and bonus icons.</div>
     <div id="blocklyWarn" class="warnbox" style="display:none;margin-bottom:8px"></div>
     <div style="margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap">
       <button class="primary" id="copyBlk">Copy JSON</button>
@@ -1037,6 +1037,19 @@ function bIf(c){
       A:{block:{type:"get_element_name",id:bid(),inputs:{ELEMENT:bCard()}}}, B:bText(c.name)}}},
     DO0:{block:mods[0]}}};
 }
+/* New card: set card = create(card type, name), then fill in its fields.
+   Returns a list of blocks to be chained one after another. */
+function bNew(c){
+  const out = [{type:"variables_set",id:bid(),fields:{VAR:{id:BLK_VAR}},inputs:{
+    VALUE:{block:{type:"statement_get",id:bid(),inputs:{
+      INPUT:{block:{type:"elements_create",id:bid(),inputs:{TYPE:bShadow(c.type),NAME:bShadow(c.name)}}}}}}}}];
+  if (c.cur.rarity) out.push(bModify("rarity","Rarities",c.cur.rarity));
+  if (c.cur.loyalty) out.push(bModify("loyalty","Loyalties",c.cur.loyalty));
+  if (c.cur.aspect) out.push(bModify("aspect","Aspects",c.cur.aspect));
+  if (curCost(c) !== "") out.push(bCost(curCost(c)));
+  if (iconTotal(c.icons)) out.push(bIcons(c.icons));
+  return out;
+}
 function buildBlockly(){
   const chg = cards.filter(c => isChanged(c));
   const ifs = chg.map(bIf);
@@ -1044,6 +1057,9 @@ function buildBlockly(){
   const loop = {type:"controls_forEach",id:bid(),x:169,y:168,fields:{VAR:{id:BLK_VAR}},inputs:{
     LIST:{block:{type:"get_all_cards",id:bid()}}}};
   if (ifs.length) loop.inputs.DO = {block:ifs[0]};
+  // new cards run after the loop, so the loop never touches them
+  const stack = [loop, ...cards.filter(c => c.isNew).flatMap(bNew)];
+  for (let i = stack.length - 2; i >= 0; i--) stack[i].next = {block:stack[i+1]};
   return JSON.stringify({blocks:{languageVersion:0,blocks:[loop]},
     variables:[{name:"card",id:BLK_VAR},{name:"item",id:"h?nIUCm*e%y|0Ij-jqzT"}]});
 }
