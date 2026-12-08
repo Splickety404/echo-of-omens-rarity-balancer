@@ -1014,7 +1014,7 @@ function bModify(field, kind, value){
     VALUE:{block:{type:"get_element_by_name",id:bid(),inputs:{TYPE:bShadow(kind),NAME:bShadow(value)}}}}};
 }
 function bCost(v){
-  return {type:"elements_modify_custom_field",id:bid(),inputs:{ELEMENT:bCard(),FIELD:bShadow("cost"),VALUE:bText(v)}};
+  return {type:"elements_modify_custom_field",id:bid(),inputs:{ELEMENT:bCard(),FIELD:bShadow("card-cost"),VALUE:bText(v)}};
 }
 function bIcons(ic){
   const list = iconList(ic), items = {};
