@@ -248,7 +248,7 @@ table.rgtab td{white-space:nowrap}
   <div id="warnings"></div>
   <div id="pairs"></div>
   <div id="icontotals"></div>
-  <div class="legend">Count badges: <b style="color:var(--ok)">✓ on target</b> · <b style="color:var(--over)">▲ over</b> · <b style="color:var(--under)">▼ short</b>. Cards: blue outline = changed, purple dashed = new. With Edit bonus icons on, red = no icons and amber = a single non-Attack icon (schemes excluded). Click a card to open its Forge Fire page (sets 1 and 2). Hover a changed card for ↺ (undo) or a new card for ✕ (remove). Neutral buckets have no targets. 🔒 striped cards are from older sets than the newest one in the data and cannot be moved; cards with no set listed are movable.</div>
+  <div class="legend">Count badges: <b style="color:var(--ok)">✓ on target</b> · <b style="color:var(--over)">▲ over</b> · <b style="color:var(--under)">▼ short</b>. Cards: blue outline = changed, purple dashed = new. With Edit bonus icons on, red = no icons and amber = a single non-Attack icon (schemes excluded). Click a card to open its Forge Fire page (sets 1 and 2). Hover a changed card for ↺ (undo) or a new card for ✕ (remove). Click a new card (or its ✎) to edit its name, type, cost and placement. Neutral buckets have no targets. 🔒 striped cards are from older sets than the newest one in the data and cannot be moved; cards with no set listed are movable.</div>
 
   <div id="board"><div class="empty">Paste your export above and press “Parse cards”.</div></div>
 
@@ -278,7 +278,7 @@ table.rgtab td{white-space:nowrap}
 <div id="tip"></div>
 <dialog id="dlg">
   <form method="dialog" id="dlgForm">
-    <h3 style="margin:0 0 6px">Create new card</h3>
+    <h3 style="margin:0 0 6px" id="dlgTitle">Create new card</h3>
     <label>Deck</label><select id="nDeck"></select>
     <label>Card type</label><select id="nType"></select>
     <label>Name</label><input type="text" id="nName" required>
@@ -697,7 +697,7 @@ function chipHTML(c, q){
     else cls.push(fm === false && filt.mode === "hide" ? "fhide" : "dim");
   }
   const fv = filt.show ? fieldVal(c, filt.show) : "";
-  const btn = (c.isNew ? `<button class="btn" data-act="del" title="Remove this new card">✕</button>`
+  const btn = (c.isNew ? `<button class="btn" data-act="del" title="Remove this new card">✕</button><button class="btn btn2" data-act="edit" title="Edit this new card">✎</button>`
             : isChanged(c) ? `<button class="btn" data-act="reset" title="Undo changes">↺</button>` : "")
     + (!c.isNew && !isLocked(c) ? `<button class="btn btn2" data-act="cut" title="Delete card (rarity becomes Blank)">🗑</button>` : "");
   return `<div class="${cls.join(" ")}" draggable="${isLocked(c) ? "false" : "true"}" data-uid="${c.uid}" style="--c:${RCOLOR[c.cur.rarity]||"var(--muted)"}" >
@@ -1160,7 +1160,9 @@ board.addEventListener("click", e => {
   if (!b){
     if (e.target.closest(".ibrow, button, input")) return;
     const el = e.target.closest(".card"); if (!el) return;
-    const url = forgeUrl(cards.find(x => x.uid === +el.dataset.uid) || {});
+    const c = cards.find(x => x.uid === +el.dataset.uid) || {};
+    if (c.isNew){ openNew(null, c); return; }
+    const url = forgeUrl(c);
     if (url) window.open(url, "_blank", "noopener");
     return;
   }
@@ -1193,6 +1195,7 @@ board.addEventListener("click", e => {
     return;
   }
   const c = cards.find(x => x.uid === +b.closest(".card").dataset.uid);
+  if (act === "edit"){ openNew(null, c); return; }
   if (act === "reset") resetCard(c);
   if (act === "cut") c.deleted = true;
   if (act === "undelete") c.deleted = false;
@@ -1235,7 +1238,7 @@ board.addEventListener("mousemove", e => {
     const meta = [c.type, i.cost !== undefined && i.cost !== "" ? "Cost " + i.cost : "", i.traits, c.locked ? "🔒 Locked (" + c.setLabel + ")" : c.setLabel].filter(Boolean).join(" · ");
     tip.innerHTML = `<div class="tn">${esc(c.name)}${i.subtitle && i.subtitle !== "-" ? ` <span class="tm">${esc(i.subtitle)}</span>` : ""}</div>
       <div class="tm">${esc(meta)}</div>${fieldVal(c, "line-artist") ? `<div class="tm">Line artist: ${esc(fieldVal(c, "line-artist"))}</div>` : ""}
-      ${forgeUrl(c) ? `<div class="tm">Click to open in Forge Fire</div>` : ""}${iconTotal(c.icons) ? `<div class="tm">Bonus icons: ${esc(iconEmojiStr(c.icons))}</div>` : ""}${i.ability ? `<div class="ta">${esc(i.ability)}</div>` : `<div class="tz">${c.isNew ? "New card: no ability text." : "No ability text."}</div>`}`;
+      ${forgeUrl(c) ? `<div class="tm">Click to open in Forge Fire</div>` : c.isNew ? `<div class="tm">Click to edit this new card</div>` : ""}${iconTotal(c.icons) ? `<div class="tm">Bonus icons: ${esc(iconEmojiStr(c.icons))}</div>` : ""}${i.ability ? `<div class="ta">${esc(i.ability)}</div>` : `<div class="tz">${c.isNew ? "New card: no ability text." : "No ability text."}</div>`}`;
   }
   tip.style.display = "block"; placeTip(e);
 });
@@ -1256,7 +1259,12 @@ function syncDeck(){
   fillSel($("#nAspect"), [...d.aspects, d.neutral]);
   syncLoy();
 }
-function openNew(pre){
+let editingCard = null;  // set while the dialog is editing an existing new card
+function openNew(pre, card){
+  editingCard = card || null;
+  if (card) pre = {deck:card.deck, aspect:card.cur.aspect, loyalty:card.cur.loyalty, rarity:card.cur.rarity};
+  $("#dlgTitle").textContent = card ? "Edit new card" : "Create new card";
+  $("#nOk").textContent = card ? "Save changes" : "Add card";
   fillSel($("#nDeck"), DECKS.map(d=>d.id), id => deckById(id).title);
   fillSel($("#nRar"), RARITIES);
   pre = pre || {};
@@ -1267,15 +1275,23 @@ function openNew(pre){
   if (pre.loyalty) $("#nLoy").value = pre.loyalty;
   syncLoy();
   if (pre.rarity && RARITIES.includes(pre.rarity)) $("#nRar").value = pre.rarity;
-  $("#nName").value = ""; $("#nCost").value = "";
+  if (card && d.types.includes(card.type)) $("#nType").value = card.type;
+  $("#nName").value = card ? card.name : ""; $("#nCost").value = card ? curCost(card) : "";
   dlg.showModal(); $("#nName").focus();
 }
 $("#newBtn").onclick = () => { if (!cards.length){ alert("Parse your export first."); return; } openNew(); };
 $("#nDeck").onchange = syncDeck;
 $("#nAspect").onchange = syncLoy;
-$("#nCancel").onclick = () => dlg.close();
+$("#nCancel").onclick = () => { editingCard = null; dlg.close(); };
 $("#dlgForm").addEventListener("submit", () => {
   const name = $("#nName").value.trim(); if (!name) return;
+  const c = editingCard; editingCard = null;
+  if (c){
+    Object.assign(c, {name, type:$("#nType").value, deck:$("#nDeck").value,
+      cur:{aspect:$("#nAspect").value,loyalty:$("#nLoy").value,rarity:$("#nRar").value}});
+    c.info.cost = $("#nCost").value.trim();
+    save(); render(); return;
+  }
   cards.push({uid:++uidCounter,id:"",type:$("#nType").value,name,deck:$("#nDeck").value,orig:null,icons:{},origIcons:null,info:{subtitle:"",cost:$("#nCost").value.trim(),traits:"",ability:""},
     cur:{aspect:$("#nAspect").value,loyalty:$("#nLoy").value,rarity:$("#nRar").value},isNew:true});
   save(); render();
