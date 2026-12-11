@@ -320,8 +320,15 @@ const weakKind = c => {
 const iconEmojiStr = ic => iconList(ic).map(emo).join("");
 const FORGE_GAME = "9c9075dc-fa15-43ab-a5cd-2771aeca0811";
 const FORGE_SETS = {1:"b9b4147d-f7f0-4b8f-a74c-a2af26207ce3", 2:"dfa5d772-dd9d-40d6-9ee3-c8dcf95d383e"};
-const forgeUrl = c => (c.id && c.setNum != null && FORGE_SETS[c.setNum])
-  ? `https://app.forgefire.games/app/games/${FORGE_GAME}/sets/${FORGE_SETS[c.setNum]}/cards/${c.id}` : null;
+// A card's id only exists inside the Forge Fire set the export came from, so link every card to
+// that set (the working set picked above the board, else the newest set in the export), not to
+// the card's own "first-set-appearance": a Set 1 card reprinted in Set 2 has a different id there,
+// and cards with a blank set label would otherwise get no link at all.
+const forgeSetNum = () => workingSet() ?? maxSet;
+const forgeUrl = c => {
+  const setId = FORGE_SETS[forgeSetNum()];
+  return (c.id && !c.isNew && setId) ? `https://app.forgefire.games/app/games/${FORGE_GAME}/sets/${setId}/cards/${c.id}` : null;
+};
 const DEFAULT_TARGETS = JSON.parse(JSON.stringify(DECKS.map(d=>d.targets)));
 const STORE = "eoo-rarity-balancer-v1";
 
